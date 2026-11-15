@@ -9,6 +9,9 @@ on:
       ref:
         description: 'Branch of commit in ashalaan/aeplayer'
         default: 'main'
+  # elke 10 minuten kijken of er een nieuwe versie in de privé-repo staat; zo ja: bouwen
+  schedule:
+    - cron: '*/10 * * * *'
 
 permissions:
   contents: write
@@ -19,14 +22,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.v.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ashalaan/aeplayer
+          ref: ${{ inputs.ref || 'main' }}
+          token: ${{ secrets.AEPLAYER_SRC }}
+          path: src
+          persist-credentials: false
+          sparse-checkout: desktop/package.json
+      - id: v
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=v$(node -p "require('./src/desktop/package.json').version")
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || ! gh release view "$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "build=1" >> $GITHUB_OUTPUT; else echo "build=0" >> $GITHUB_OUTPUT; fi
+
   windows:
+    needs: check
+    if: needs.check.outputs.build == '1'
     runs-on: windows-latest
     steps:
       - name: Broncode ophalen (privé, alleen lezen)
         uses: actions/checkout@v4
         with:
           repository: ashalaan/aeplayer
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || 'main' }}
           token: ${{ secrets.AEPLAYER_SRC }}
           path: src
           persist-credentials: false
@@ -69,8 +94,8 @@ jobs:
 
   # Bouwlogs van eerdere runs wissen (de broncode staat er niet in, maar zo blijft alles netjes)
   opruimen:
-    needs: windows
-    if: always()
+    needs: [check, windows]
+    if: always() && needs.check.outputs.build == '1'
     runs-on: ubuntu-latest
     steps:
       - env:
