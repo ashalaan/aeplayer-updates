@@ -9,6 +9,9 @@ on:
       ref:
         description: 'Branch of commit in ashalaan/aeplayer'
         default: 'main'
+  # een commit in deze repo (bijv. "bouw 1.8.1") start ook de bouw
+  push:
+    branches: [main]
   # elke 10 minuten kijken of er een nieuwe versie in de privé-repo staat; zo ja: bouwen
   schedule:
     - cron: '*/10 * * * *'
