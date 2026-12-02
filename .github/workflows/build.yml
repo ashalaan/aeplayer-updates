@@ -134,9 +134,60 @@ jobs:
             for i in 1 2 3 4 5; do gh release upload "$V" "$f" --clobber -R "$R" && break; sleep $((i*20)); done
           done
 
+  # Android TV / Google TV / Fire TV / telefoon. Downloader-link: …/releases/latest/download/AEPlayer-AndroidTV.apk
+  # De app kijkt bij elke start naar android.json en werkt zichzelf bij.
+  android:
+    needs: [check, windows]
+    if: needs.check.outputs.build == '1'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ashalaan/aeplayer
+          ref: ${{ inputs.ref || 'main' }}
+          token: ${{ secrets.AEPLAYER_SRC }}
+          path: src
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Ondertekensleutel
+        env:
+          KS: ${{ secrets.AE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/ae.jks"; echo "AE_KEYSTORE=$RUNNER_TEMP/ae.jks" >> "$GITHUB_ENV"; else echo "::warning::Geen AE_KEYSTORE_BASE64: APK wordt met een tijdelijke sleutel ondertekend (updates installeren dan niet over de vorige versie)"; fi
+      - name: APK bouwen
+        working-directory: src/android
+        env:
+          AE_KEYSTORE_PASSWORD: ${{ secrets.AE_KEYSTORE_PASSWORD }}
+          AE_KEY_ALIAS: aeplayer
+          AE_ACCESS_CODE: ${{ secrets.AE_ACCESS_CODE }}
+          AE_LICENSE_SERVER: ${{ vars.AE_LICENSE_SERVER }}
+        run: |
+          V=$(node -p "require('../desktop/package.json').version")
+          export AE_VERSION_NAME="$V"
+          export AE_VERSION_CODE=$(node -p "var p='$V'.split('.').map(Number); p[0]*10000 + p[1]*100 + (p[2]||0)")
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk ../AEPlayer-AndroidTV.apk
+          printf '{"versionCode":%s,"versionName":"%s","apk":"https://github.com/%s/releases/download/v%s/AEPlayer-AndroidTV.apk"}\n' "$AE_VERSION_CODE" "$V" "$GITHUB_REPOSITORY" "$V" > ../android.json
+          cat ../android.json
+      - name: Publiceren
+        working-directory: src
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          R: ${{ github.repository }}
+        run: |
+          V=v$(node -p "require('./desktop/package.json').version")
+          for f in AEPlayer-AndroidTV.apk android.json; do
+            for i in 1 2 3 4 5; do gh release upload "$V" "$f" --clobber -R "$R" && break; sleep $((i*20)); done
+          done
+
   # Bouwlogs van eerdere runs wissen (de broncode staat er niet in, maar zo blijft alles netjes)
   opruimen:
-    needs: [check, windows, mac]
+    needs: [check, windows, mac, android]
     if: always() && needs.check.outputs.build == '1'
     runs-on: ubuntu-latest
     steps:
