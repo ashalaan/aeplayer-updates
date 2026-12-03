@@ -14,7 +14,10 @@ jobs:
           curl -fsSL -o lib/hls.min.js https://cdn.jsdelivr.net/npm/hls.js@1.6/dist/hls.min.js
           curl -fsSL -o lib/mpegts.js https://cdn.jsdelivr.net/npm/mpegts.js@1.8/dist/mpegts.js
           ls -la lib; head -c 200 lib/hls.min.js
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@v4
         with:
-          name: libs
-          path: lib
+          path: repo
+      - run: |
+          mkdir -p repo/libs && cp lib/* repo/libs/
+          cd repo && git config user.name "AEPlayer bot" && git config user.email "noreply@aeplayer.app"
+          git add libs && git commit -m "afspeel-bibliotheken bijgewerkt [skip ci]" && git push || echo "geen wijzigingen"
